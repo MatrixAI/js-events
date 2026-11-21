@@ -32,60 +32,19 @@
             pkgs.nixfmt
             pkgs.shellcheck
           ];
-          src = nixpkgs-matrixai.lib.gitignore.gitignoreSource ./.;
-          package = builtins.fromJSON (builtins.readFile ./package.json);
-          npmDependencies = import ./nix/npm-deps.nix { inherit pkgs nodejs; };
-          installedDependencies = pkgs.buildNpmPackage {
-            pname = "library-npm-dependencies";
-            version = "0";
-            src = npmDependencies.npmDeps;
-            inherit nodejs;
-            inherit (npmDependencies) npmDeps npmConfigHook;
-            dontNpmBuild = true;
-            dontFixup = true;
-            installPhase = ''
-              mkdir -p "$out"
-              mv node_modules "$out/node_modules"
-            '';
-          };
-          setupDependencies = ''
-            mkdir node_modules
-            find ${installedDependencies}/node_modules -mindepth 1 -maxdepth 1 \
-              -exec ln -s -t node_modules {} +
-            export PATH="$PWD/node_modules/.bin:$PATH"
-          '';
-          libraryBuild = import ./nix/npm-build.nix {
-            inherit pkgs nodejs setupDependencies;
+          npmLibrary = nixpkgs-matrixai.lib.npmBridge.producer.libraryFromRoot {
+            inherit pkgs nodejs;
             gitignore = nixpkgs-matrixai.lib.gitignore;
-          };
-          npmPackage = import ./nix/npm-package.nix {
-            inherit
-              pkgs
-              nodejs
-              src
-              package
-              npmDependencies
-              libraryBuild
-              ;
-            sourceProvenance = {
-              rev = if inputs.self ? dirtyRev then null else inputs.self.rev or null;
-              dirtyRev = inputs.self.dirtyRev or null;
-              narHash = inputs.self.narHash or null;
-              dirty =
-                if inputs.self ? dirtyRev then
-                  true
-                else if inputs.self ? rev then
-                  false
-                else
-                  null;
-            };
+            root = ./.;
+            self = inputs.self;
           };
         in
         {
           packages = {
-            default = npmPackage.out;
-            npm-package = npmPackage.out;
-            npm-package-unpacked = npmPackage.unpacked;
+            default = npmLibrary.npmPackage.out;
+            npm-build = npmLibrary.npmBuild;
+            npm-package = npmLibrary.npmPackage.out;
+            npm-package-unpacked = npmLibrary.npmPackage.unpacked;
           };
           formatter = lint.formatter;
           checks = import ./nix/checks {
@@ -93,12 +52,8 @@
               pkgs
               nodejs
               lint
-              src
-              npmDependencies
               system
-              libraryBuild
-              installedDependencies
-              setupDependencies
+              npmLibrary
               ;
           };
           devShells.ci = config.devShells.default;
@@ -112,6 +67,7 @@
             );
             packages = [
               nodejs
+              (pkgs.lib.hiPrio npmLibrary.npm)
               lint
               pkgs.gnutar
               pkgs.structured-madr
@@ -123,7 +79,8 @@
               FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
             };
             enterShell = ''
-              export PATH="${lint}/bin:$PWD/node_modules/.bin:$PATH"
+              mkdir -p "$PWD/tmp"
+              export PATH="${npmLibrary.npm}/bin:${lint}/bin:$PWD/node_modules/.bin:$PATH"
             '';
           };
         };

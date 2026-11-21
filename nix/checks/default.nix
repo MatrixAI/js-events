@@ -2,40 +2,28 @@
   pkgs,
   nodejs,
   lint,
-  src,
-  npmDependencies,
   system,
-  libraryBuild,
-  installedDependencies,
-  setupDependencies,
+  npmLibrary,
 }:
 let
   runtimeInputs = {
-    inherit
-      pkgs
-      nodejs
-      system
-      src
-      setupDependencies
-      ;
+    inherit pkgs nodejs system;
+    src = npmLibrary.src;
+    setupDependencies = npmLibrary.setupDependencies;
   };
-  browserBundle = import ./browser/bundle.nix (runtimeInputs // { inherit libraryBuild; });
+  browserBundle = import ./browser/bundle.nix (runtimeInputs // { npmBuild = npmLibrary.npmBuild; });
   integration-browser = import ./browser (runtimeInputs // { inherit browserBundle; });
   unit-js = import ./unit-js.nix {
-    inherit
-      pkgs
-      nodejs
-      system
-      src
-      libraryBuild
-      installedDependencies
-      setupDependencies
-      ;
+    inherit pkgs nodejs system;
+    src = npmLibrary.src;
+    npmBuild = npmLibrary.npmBuild;
+    installedDependencies = npmLibrary.installedDependencies;
+    setupDependencies = npmLibrary.setupDependencies;
   };
   lintCheck = lint.mkCheck {
-    inherit src;
+    src = npmLibrary.src;
     name = "events-lint";
-    npmDependencies = npmDependencies // {
+    npmDependencies = npmLibrary.npmDependencies // {
       inherit nodejs;
     };
   };
